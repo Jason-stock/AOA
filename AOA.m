@@ -1,6 +1,5 @@
 
 function [Best_FF,Best_P,Conv_curve]=AOA(N,M_Iter,LB,UB,Dim,F_obj)
-disp('AOA Working');
 %Two variables to keep the positions and the fitness value of the best-obtained solution
 
 Best_P=zeros(1,Dim);
@@ -13,7 +12,7 @@ Xnew=X;
 Ffun=zeros(1,size(X,1));% (fitness values)
 Ffun_new=zeros(1,size(Xnew,1));% (fitness values)
 
-MOP_Max=0.9;
+MOP_Max=1.0;
 MOP_Min=0.2;
 C_Iter=1;
 Alpha=5;
