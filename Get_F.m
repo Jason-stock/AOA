@@ -8,7 +8,7 @@ switch F
         F_obj = @F1;
         LB=-100;
         UB=100;
-        Dim=10;
+        Dim=30;
         
     case 'F2'
         F_obj = @F2;

@@ -13,7 +13,7 @@ Xnew=X;
 Ffun=zeros(1,size(X,1));% (fitness values)
 Ffun_new=zeros(1,size(Xnew,1));% (fitness values)
 
-MOP_Max=1;
+MOP_Max=0.9;
 MOP_Min=0.2;
 C_Iter=1;
 Alpha=5;
@@ -39,7 +39,7 @@ while C_Iter<M_Iter+1  %Main loop
         for j=1:size(X,2)
            r1=rand();
             if (size(LB,2)==1)
-                if r1<MOA
+                if r1>MOA
                     r2=rand();
                     if r2>0.5
                         Xnew(i,j)=Best_P(1,j)/(MOP+eps)*((UB-LB)*Mu+LB);
@@ -59,7 +59,7 @@ while C_Iter<M_Iter+1  %Main loop
            
             if (size(LB,2)~=1)   % if each of the UB and LB has more than one value 
                 r1=rand();
-                if r1<MOA
+                if r1>MOA
                     r2=rand();
                     if r2>0.5
                         Xnew(i,j)=Best_P(1,j)/(MOP+eps)*((UB(j)-LB(j))*Mu+LB(j));
@@ -97,11 +97,6 @@ while C_Iter<M_Iter+1  %Main loop
 
     %Update the convergence curve
     Conv_curve(C_Iter)=Best_FF;
-    
-    %Print the best solution details after every 50 iterations
-    if mod(C_Iter,50)==0
-        display(['At iteration ', num2str(C_Iter), ' the best solution fitness is ', num2str(Best_FF)]);
-    end
      
     C_Iter=C_Iter+1;  % incremental iteration
    
