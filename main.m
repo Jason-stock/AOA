@@ -26,7 +26,7 @@ Func_Fixed_Dim    = {'F14','F15','F16','F17','F18','F19','F20','F21','F22','F23'
 Dims_List = [30, 100, 500];
 
 % 建立結果儲存資料夾
-Result_Folder = 'Experiment_Results';
+Result_Folder = 'Experiment_Results_QDG';
 if ~exist(Result_Folder, 'dir')
     mkdir(Result_Folder);
 end

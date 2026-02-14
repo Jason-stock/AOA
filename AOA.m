@@ -94,6 +94,7 @@ function [Best_FF, Best_P, Conv_curve] = DG_AOA(N, M_Iter, LB, UB, Dim, F_obj)
                     if r2 < 0.5
                         % Division (除法算子)
                         Xnew(i, j) = Best_P(1, j) / (MOP + eps) * ((ub_j - lb_j) * Mu + lb_j);
+
                     else
                         % Multiplication (乘法算子)
                         Xnew(i, j) = Best_P(1, j) * MOP * ((ub_j - lb_j) * Mu + lb_j);
@@ -136,3 +137,29 @@ function [Best_FF, Best_P, Conv_curve] = DG_AOA(N, M_Iter, LB, UB, Dim, F_obj)
         C_Iter = C_Iter + 1; 
     end
 end
+
+function samples = inverse_transform_sampling(x_values, pdf_values, num_samples)
+%INVERSE_TRANSFORM_SAMPLING 從數值 PDF 生成隨機樣本 (來自 qao_run)
+
+    % 1. 計算數值 CDF (累積分佈函數)
+    x_values = x_values(:)';
+    pdf_values = pdf_values(:)';
+    CDF_values = cumtrapz(x_values, pdf_values);
+
+    % 2. 確保 CDF 範圍是 [0, 1] 
+    CDF_values(1) = 0;
+    CDF_values(end) = 1;
+    
+    % 3. 處理 CDF 中的平坦區域 (重複值)
+    [CDF_unique, ia] = unique(CDF_values, 'last');
+    x_unique = x_values(ia);
+
+    % 4. 生成 U(0, 1) 的均勻分佈隨機數
+    u = rand(num_samples, 1);
+
+    % 5. 執行逆轉換：使用 "乾淨" 且 "唯一" 的 CDF 和 X 值進行插值
+    samples = interp1(CDF_unique, x_unique, u);
+    samples = samples(:)'; 
+end
+
+
