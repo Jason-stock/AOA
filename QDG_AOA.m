@@ -27,7 +27,7 @@ function [Best_FF, Best_P, Conv_curve] = QDG_AOA(N, M_Iter, LB, UB, Dim, F_obj)
     
     % --- 雙擾動參數 ---
     Alpha_Base = 5.0; Alpha_Sigma_Start = 1.0; 
-    Mu_Base = 0.499;  Mu_Sigma_Start = 0.1;   
+    Mu_Base = 0.4999999999999999;  Mu_Sigma_Start = 0.1;   
 
     % =========================================================================
     % [優化] 預計算氫原子 CDF
@@ -140,10 +140,10 @@ function [Best_FF, Best_P, Conv_curve] = QDG_AOA(N, M_Iter, LB, UB, Dim, F_obj)
         perturbation = zeros(N, Dim);
         
         % 探索階段: +/- 1 * Ratio * Gap
-        perturbation(Mask_Explore) = Sign_Mat(Mask_Explore) .* Ratio_Mat(Mask_Explore) .* (Current_Gap(Mask_Explore) / 2);
+        perturbation(Mask_Explore) = Sign_Mat(Mask_Explore) .* Ratio_Mat(Mask_Explore) .* (Current_Gap(Mask_Explore) / 16);
         
         % 開發階段: +/- 1 * Ratio * (Gap / 2)
-        perturbation(Mask_Exploit) = Sign_Mat(Mask_Exploit) .* Ratio_Mat(Mask_Exploit) .* (Current_Gap(Mask_Exploit) / 4);
+        perturbation(Mask_Exploit) = Sign_Mat(Mask_Exploit) .* Ratio_Mat(Mask_Exploit) .* (Current_Gap(Mask_Exploit) / 32);
         
         Xnew = X_temp + perturbation;
         
