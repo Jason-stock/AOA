@@ -60,7 +60,7 @@ for d_idx = 1:length(Dims_List)
         % 執行 30 次獨立運算
         for run = 1:Runs
             % 註: 這裡呼叫的是 DG_AOA_V2
-            [Best_FF, Best_P, Conv_curve] = DG_AOA_V3(Solution_no, M_Iter, LB, UB, Current_Dim, F_obj);
+            [Best_FF, Best_P, Conv_curve] = AOA_ori(Solution_no, M_Iter, LB, UB, Current_Dim, F_obj);
             Exp_Best_Scores(run) = Best_FF;
             Exp_Conv_Curves(run, :) = Conv_curve;
         end
@@ -117,7 +117,7 @@ for f = 1:length(Func_Fixed_Dim)
     
     for run = 1:Runs
         % 註: 這裡呼叫的是 QDG_AOA
-        [Best_FF, Best_P, Conv_curve] = QDG_AOA(Solution_no, M_Iter, LB, UB, Fixed_Dim, F_obj);
+        [Best_FF, Best_P, Conv_curve] = AOA_ori(Solution_no, M_Iter, LB, UB, Fixed_Dim, F_obj);
         Exp_Best_Scores(run) = Best_FF;
         Exp_Conv_Curves(run, :) = Conv_curve;
     end

@@ -1,126 +1,227 @@
-function [Best_FF, Best_P, Conv_curve] = DG_AOA_V3(N, M_Iter, LB, UB, Dim, F_obj)
-% DG-AOA: Dynamic Gaussian Arithmetic Optimization Algorithm + ES Selection
-% 雙擾動版本：同時針對 Alpha 與 Mu 進行高斯擾動
-% 創新升級：加入 (μ+λ)-ES 全體大亂鬥淘汰機制，取代傳統個體貪婪選擇
+function [Best_FF, Best_P, Conv_curve] = QDG_AOA_V3(N, M_Iter, LB, UB, Dim, F_obj)
+% QDG-AOA V4
+% 修改內容：
+% 1. 最佳解 Best_P 視為原子核
+% 2. 從候選解集合 X 中隨機挑一個解作為電子
+% 3. 氫原子波函數擾動只在 Exploration 階段使用
+% 4. Exploitation 階段僅保留原本 AOA 更新，不額外加 perturbation
 
     % --- 初始化 ---
     Best_P = zeros(1, Dim);
     Best_FF = inf;
     Conv_curve = zeros(1, M_Iter);
     
-    % 初始化粒子位置
     X = initialization(N, Dim, UB, LB);
-    Xnew = X;
-    Ffun = zeros(1, size(X, 1));
-    Ffun_new = zeros(1, size(Xnew, 1));
+    Ffun = zeros(N, 1); 
     
-    % --- 基礎參數設定 ---
-    MOP_Max = 0.9;   
-    MOP_Min = 0.2;
-    C_Iter = 1;
-    
-    % --- [雙擾動參數設定] ---
-    Alpha_Base = 5.0;
-    Alpha_Sigma_Start = 1.0; 
-    Mu_Base = 0.499;
-    Mu_Sigma_Start = 0.1;    
-    
-    % 計算初始適應度
-    for i = 1:size(X, 1)
-        Ffun(1, i) = F_obj(X(i, :));  
-        if Ffun(1, i) < Best_FF
-            Best_FF = Ffun(1, i);
+    % 預先計算所有粒子的適應度
+    for i = 1:N
+        Ffun(i) = F_obj(X(i, :));
+        if Ffun(i) < Best_FF
+            Best_FF = Ffun(i);
             Best_P = X(i, :);
         end
     end
     
+    % --- 基礎參數 ---
+    MOP_Max = 0.9;
+    MOP_Min = 0.2;
+    C_Iter = 1;
+    
+    % --- 動態參數 ---
+    Alpha_Base = 5.0; 
+    Alpha_Sigma_Start = 1.0; 
+    Mu_Base = 0.5;  
+    Mu_Sigma_Start = 0.1;  
+
+    % =========================================================================
+    % 氫原子軌域設定
+    % 只有 Exploration 階段會用到
+    % =========================================================================
+    [cdf_explore, r_explore, max_r_explore] = get_hydrogen_orbital('4s'); 
+    % =========================================================================
+
     % --- 主迴圈 ---
     while C_Iter < M_Iter + 1
         
-        Progress_Ratio = (1 - C_Iter / M_Iter);
+        Progress_Ratio = 1 - C_Iter / M_Iter;
         
-        % ---------------------------------------------------------
-        % [擾動 1 & 2] 動態 Alpha 與 Mu 計算
-        % ---------------------------------------------------------
-        Current_Alpha_Sigma = Alpha_Sigma_Start * Progress_Ratio;
-        Alpha = max(0.1, Alpha_Base + Current_Alpha_Sigma * randn());
-        
-        Current_Mu_Sigma = Mu_Sigma_Start * Progress_Ratio;
-        Mu = Mu_Base + Current_Mu_Sigma * randn();
+        % 動態參數生成
+        Alpha = max(0.1, Alpha_Base + (Alpha_Sigma_Start * Progress_Ratio) * randn());
+        Mu = Mu_Base + (Mu_Sigma_Start * Progress_Ratio) * randn();
         
         if C_Iter == M_Iter
             Alpha = Alpha_Base;
             Mu = Mu_Base;
         end
         
+        % MOP & MOA
         MOP = 1 - ((C_Iter)^(1/Alpha) / (M_Iter)^(1/Alpha));
         MOA = MOP_Min + C_Iter * ((MOP_Max - MOP_Min) / M_Iter);
         
-        % ---------------------------------------------------------
-        % 位置更新 (計算出所有 Xnew，但先不急著取代)
-        % ---------------------------------------------------------
-        for i = 1:size(X, 1)
-            for j = 1:size(X, 2)
-                r1 = rand();
-                
-                if size(LB, 2) == 1
-                    lb_j = LB; ub_j = UB;
-                else
-                    lb_j = LB(j); ub_j = UB(j);
-                end
-                
-                if r1 > MOA 
-                    r2 = rand();
-                    if r2 < 0.5
-                        Xnew(i, j) = Best_P(1, j) / (MOP + eps) * ((ub_j - lb_j) * Mu + lb_j);
-                    else
-                        Xnew(i, j) = Best_P(1, j) * MOP * ((ub_j - lb_j) * Mu + lb_j);
-                    end
-                else
-                    r3 = rand();
-                    if r3 < 0.5
-                        Xnew(i, j) = Best_P(1, j) - MOP * ((ub_j - lb_j) * Mu + lb_j);
-                    else
-                        Xnew(i, j) = Best_P(1, j) + MOP * ((ub_j - lb_j) * Mu + lb_j);
-                    end
-                end               
-            end
+        % =====================================================================
+        % [矩陣向量化位置更新]
+        % =====================================================================
+        R1 = rand(N, Dim);
+        R2 = rand(N, Dim);
+        R3 = rand(N, Dim);
+        U_hydro = rand(N, Dim); 
+        
+        Best_P_Mat = repmat(Best_P, N, 1);
+        
+        if size(LB, 2) == 1
+            LB_Mat = repmat(LB, N, Dim); 
+            UB_Mat = repmat(UB, N, Dim); 
+        else
+            LB_Mat = repmat(LB, N, 1); 
+            UB_Mat = repmat(UB, N, 1);
+        end
+        
+        % 探索 / 開發遮罩
+        Mask_Explore = R1 > MOA;
+        Mask_Exploit = ~Mask_Explore;
+        
+        Mask_Div = Mask_Explore & (R2 < 0.5); 
+        Mask_Mul = Mask_Explore & (R2 >= 0.5);
+        Mask_Sub = Mask_Exploit & (R3 < 0.5); 
+        Mask_Add = Mask_Exploit & (R3 >= 0.5);
+        
+        % =====================================================================
+        % AOA 基礎更新
+        % =====================================================================
+        X_temp = zeros(N, Dim);
+        
+        if any(Mask_Div(:))
+            X_temp(Mask_Div) = Best_P_Mat(Mask_Div) ./ (MOP + eps) .* ...
+                ((UB_Mat(Mask_Div) - LB_Mat(Mask_Div)) .* Mu + LB_Mat(Mask_Div));
+        end
+        
+        if any(Mask_Mul(:))
+            X_temp(Mask_Mul) = Best_P_Mat(Mask_Mul) .* MOP .* ...
+                ((UB_Mat(Mask_Mul) - LB_Mat(Mask_Mul)) .* Mu + LB_Mat(Mask_Mul));
+        end
+        
+        if any(Mask_Sub(:))
+            X_temp(Mask_Sub) = Best_P_Mat(Mask_Sub) - MOP .* ...
+                ((UB_Mat(Mask_Sub) - LB_Mat(Mask_Sub)) .* Mu + LB_Mat(Mask_Sub));
+        end
+        
+        if any(Mask_Add(:))
+            X_temp(Mask_Add) = Best_P_Mat(Mask_Add) + MOP .* ...
+                ((UB_Mat(Mask_Add) - LB_Mat(Mask_Add)) .* Mu + LB_Mat(Mask_Add));
+        end
+        
+        % =====================================================================
+        % [氫原子擾動] 只在 Exploration 階段啟用
+        % 核 = Best_P
+        % 電子 = 從候選解 X 中隨機選一個
+        % =====================================================================
+        
+        perturbation = zeros(N, Dim);   % 先設為全 0
+        
+        if any(Mask_Explore(:))
+            % 1. 每個粒子隨機挑一個候選解作為電子
+            rand_idx = randi(N, N, 1);
+            Electron_Mat = X(rand_idx, :);   % N x Dim
             
-            % 邊界檢查
-            Flag_UB = Xnew(i, :) > UB; 
-            Flag_LB = Xnew(i, :) < LB; 
-            Xnew(i, :) = (Xnew(i, :) .* (~(Flag_UB + Flag_LB))) + UB .* Flag_UB + LB .* Flag_LB;
-     
-            % 僅計算新位置的適應度 (刪除了原本的貪婪選擇區塊)
-            Ffun_new(1, i) = F_obj(Xnew(i, :));
+            % 2. 氫原子半徑抽樣（只對 exploration 元素）
+            r_sample_matrix = zeros(N, Dim);
+            r_sample_matrix(Mask_Explore) = interp1( ...
+                cdf_explore, r_explore, U_hydro(Mask_Explore), 'linear', 'extrap');
+            
+            % 3. 半徑正規化
+            Ratio_Mat = zeros(N, Dim);
+            Ratio_Mat(Mask_Explore) = r_sample_matrix(Mask_Explore) / max_r_explore;
+            
+            % 4. 電子相對原子核的位置向量
+            Electron_Gap = Electron_Mat - Best_P_Mat;
+            
+            % 5. 只對 exploration 加入氫原子擾動
+            perturbation(Mask_Explore) = Ratio_Mat(Mask_Explore) .* ...
+                                         (Electron_Gap(Mask_Explore) / 32);
         end
         
-        % =====================================================================
-        % [創新替換] (μ+λ)-ES 大亂鬥淘汰機制
-        % =====================================================================
+        % exploitation 階段 perturbation 維持 0
         
-        % 1. 將父代 (舊) 與子代 (新) 放入同一個生存池 (空間變為 2N)
-        Pool_X = [X; Xnew];               % 矩陣維度: 2N x Dim
-        Pool_F = [Ffun, Ffun_new];        % 向量維度: 1 x 2N
+        % 6. 套用擾動
+        Xnew = X_temp + perturbation;
         
-        % 2. 根據適應度進行全體排名 (從小到大排序，找最小值)
-        [Sorted_F, Sort_Idx] = sort(Pool_F);
+        % 邊界檢查
+        Xnew = max(Xnew, LB_Mat); 
+        Xnew = min(Xnew, UB_Mat); 
         
-        % 3. 菁英保留：只擷取排名前 N 名的個體成為下一代
-        X = Pool_X(Sort_Idx(1:N), :);     % 重新指派給 X
-        Ffun = Sorted_F(1:N);             % 重新指派給 Ffun
-        
-        % 4. 更新全域最佳解
-        % 因為已經排好序，第一名絕對是 X 的第一個元素
-        if Ffun(1) < Best_FF
-            Best_FF = Ffun(1);
-            Best_P = X(1, :);
+        % 貪婪選擇
+        for i = 1:N
+            Ffun_new = F_obj(Xnew(i, :));
+            if Ffun_new < Ffun(i)
+                X(i, :) = Xnew(i, :);
+                Ffun(i) = Ffun_new;
+            end
+            if Ffun(i) < Best_FF
+                Best_FF = Ffun(i);
+                Best_P = X(i, :);
+            end
         end
-        % =====================================================================
         
-        % 紀錄收斂曲線
         Conv_curve(C_Iter) = Best_FF;
-        
         C_Iter = C_Iter + 1; 
     end
+end
+
+% =========================================================================
+% 輔助函數區：氫原子波函數庫與 CDF 預處理
+% =========================================================================
+
+function [cdf_clean, r_clean, max_r] = get_hydrogen_orbital(orbital_name)
+% 回傳指定氫原子軌域的乾淨 CDF 與半徑資訊
+
+    num_points = 1000;
+
+    switch lower(orbital_name)
+        case '1s'
+            r = linspace(0, 10, num_points);
+            pdf = (r.^2) .* exp(-2 * r);
+            
+        case '2s'
+            r = linspace(0, 20, num_points);
+            pdf = (r.^2) .* (2 - r).^2 .* exp(-r);
+            
+        case '2p'
+            r = linspace(0, 15, num_points);
+            pdf = (r.^4) .* exp(-r);
+            
+        case '3s'
+            r = linspace(0, 40, num_points);
+            term = (1 - (2*r)/3 + (2*(r.^2))/27).^2;
+            pdf = (r.^2) .* term .* exp(-2 * r / 3);
+            
+        case '4s'
+            r = linspace(0, 60, num_points);
+            term = (1 - (3*r)/4 + (r.^2)/8 - (r.^3)/192).^2;
+            pdf = (r.^2) .* term .* exp(-r / 2);
+            
+        otherwise
+            error('不支援的軌域名稱！請輸入 1s, 2s, 2p, 3s, 或 4s。');
+    end
+    
+    [cdf_clean, r_clean] = prepare_cdf(r, pdf);
+    max_r = max(r);
+end
+
+function [cdf_clean, x_clean] = prepare_cdf(x_vals, pdf_vals)
+% 數值積分計算 CDF，並去除重複值供 interp1 使用
+
+    x_vals = x_vals(:)';
+    pdf_vals = pdf_vals(:)';
+    
+    cdf_raw = cumtrapz(x_vals, pdf_vals);
+    
+    if cdf_raw(end) == 0
+        cdf_raw(end) = 1;
+    end
+    
+    cdf_raw = cdf_raw / cdf_raw(end);
+    
+    [cdf_clean, ia] = unique(cdf_raw, 'last');
+    x_clean = x_vals(ia);
 end
